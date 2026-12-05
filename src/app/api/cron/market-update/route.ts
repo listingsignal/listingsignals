@@ -1,3 +1,5 @@
+// PATH: src/app/api/cron/market-update/route.ts
+// REPLACES existing file. Only change: leads listed in env MARKET_UPDATE_EXCLUDE_EMAILS (comma separated) are skipped, so no RentCast credit or email is used for them.
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { leads, marketUpdateLogs } from "@/db/schema";
@@ -113,6 +115,14 @@ export async function GET(req: NextRequest) {
 
   const now = Date.now();
 
+  // Emails to skip (test leads etc). Set in Vercel: MARKET_UPDATE_EXCLUDE_EMAILS=a@x.com,b@y.com
+  const excludedEmails = new Set(
+    (process.env.MARKET_UPDATE_EXCLUDE_EMAILS ?? "")
+      .split(",")
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean)
+  );
+
   const results: Array<{
     leadId: string;
     status: "success" | "failed" | "skipped";
@@ -120,6 +130,11 @@ export async function GET(req: NextRequest) {
   }> = [];
 
   for (const lead of allLeads) {
+    if (excludedEmails.has(lead.email.toLowerCase())) {
+      results.push({ leadId: lead.id, status: "skipped" });
+      continue;
+    }
+
     const previousReport = lead.reports?.[0];
     if (!previousReport) continue;
 
